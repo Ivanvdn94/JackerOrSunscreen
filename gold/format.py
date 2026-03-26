@@ -1,6 +1,4 @@
 """
-Gold layer — output formatting.
-
 Transforms the raw detection results into a human-readable DataFrame suitable
 for printing to the console. Column names become plain English, dates are
 formatted as 'd MMM yyyy' (e.g. '1 Aug 2003'), and temperatures are rounded

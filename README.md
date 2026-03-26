@@ -28,8 +28,7 @@ Calculates heatwaves and coldwaves in the Netherlands from 2003 onwards using 10
 
 ## Data Source
 
-- **Location:** Azure Blob Storage (`gddassesmentdata.blob.core.windows.net/knmi-data/data.tgz`)
-- **Access:** Time-limited SAS URL (read-only, expires 2026-12-31)
+- **Location:** Blob Storage (`gddassesmentdata.blob.core.windows.net/knmi-data/data.tgz`)
 - **Format:** Single `.tgz` archive containing one fixed-width file per month, named `kis_tot_YYYYMM`
 - **Station:** De Bilt is identified by `LOCATION = 260_T_a`
 - **Key columns:**
@@ -50,7 +49,7 @@ Calculates heatwaves and coldwaves in the Netherlands from 2003 onwards using 10
 ### Pipeline Overview
 
 ```
-[Azure Blob .tgz]
+[KMNI Blob .tgz]
        │
        ▼
 [Stage 1 – Extract]                ← driver only, sequential
@@ -227,71 +226,6 @@ Orders results by start date (ascending) and formats date columns into human-rea
 `orderBy` is applied *before* `date_format` because once dates become strings (`"1 Aug 2003"`), alphabetical sort no longer gives chronological order.
 
 ---
-
-## Architectural Decisions
-
-| Decision | Choice | Reason |
-|----------|--------|--------|
-| Processing engine | PySpark DataFrame API | Horizontally scalable; no SQL |
-| Intermediate format | CSV on local disk | Spark reads natively without Py4J overhead; human-readable for debugging |
-| Fixed-width parsing | Dynamic column detection from `# DTG` header | Handles format changes across years automatically |
-| Date parsing | `try_to_timestamp` + `coalesce` | Multiple date formats per year; Spark 4.x throws on mismatch instead of returning null |
-| Temperature cast | `F.when(col != "", col.cast(...))` | Empty strings in fixed-width files crash a direct `.cast("double")` |
-| Consecutive day detection | Gaps-and-islands (`datediff − row_number`) | Pure DataFrame API, no SQL, horizontally scalable |
-| Temperature scale | Already in °C (no scaling) | Confirmed from file headers and field descriptions |
-| Windows compatibility | `HADOOP_HOME` via `os.environ` in-process | No need to set environment variable before launching Python |
-| CLI | `click` group + shared `date_options` decorator | Clean subcommand separation; avoids repeating the same four options |
-
----
-
-## Tradeoffs
-
-### Extraction is sequential on the driver
-
-The `.tgz` is a single sequential stream — files inside must be read in order. There is no way to give multiple workers independent access to individual months without first extracting them to shared storage.
-
-**Impact:** On a real cluster, one machine does all the download and extraction work before Spark workers can begin. For 22 years of data this is a meaningful bottleneck.
-
-**Mitigation:** Pre-extract the archive to Azure Blob / HDFS / S3 once. Workers can then read individual files directly. No code changes required — only configuration.
-
-### Local filesystem is not cluster-compatible
-
-Spark workers read CSVs from the driver's local temp directory. In local mode (single machine) this works fine. On a multi-machine cluster, workers on other nodes cannot access the driver's filesystem.
-
-**Mitigation:** Point `spark.read.csv()` at shared storage. `spark.read.csv("abfss://...")` or `spark.read.csv("s3://...")` works identically to `spark.read.csv("file:///...")`.
-
-### CSV as intermediate format
-
-Writing CSVs adds a disk I/O round-trip. Parquet would be faster to read and takes less space.
-
-**Why CSV here:** At development scale the difference is negligible, and CSV is human-readable — easy to inspect when debugging format issues. Switching to Parquet is a one-line change once shared storage is in place.
-
-### `mapPartitions` was explored and abandoned
-
-`heatwave_v2.py` attempted to push parsing to Spark workers via `mapPartitions`. It failed in local mode because:
-1. Serializing 167MB raw file strings through the Py4J bridge (Python ↔ JVM channel) crashed Python workers with OOM.
-2. Serializing millions of parsed row tuples through Py4J caused `EOFException`.
-
-`spark.read.csv()` avoids this entirely — Spark workers read files natively, never sending data through Python.
-
-`mapPartitions` *is* architecturally correct for a real cluster (workers fetch from shared storage without going through the driver), but is not viable in local mode.
-
----
-
-## Possible Improvements
-
-| Improvement | Benefit | Effort |
-|-------------|---------|--------|
-| Pre-extract `.tgz` to shared storage (Blob/S3/HDFS) | Workers parse in parallel; removes sequential bottleneck | Medium |
-| Replace CSV temp files with Parquet | Faster reads, schema enforcement, compression | Low — change `spark.read.csv` to `spark.read.parquet` |
-| Add `requirements-dev.txt` and Docker test stage | Run tests inside the container as part of CI | Low |
-| Parameterise station ID via `--station` CLI option | Detect waves for any KNMI station, not just De Bilt | Low |
-| Add `--output csv` / `--output json` flag | Machine-readable output for downstream pipelines | Low |
-| Cache `daily_df` with `.cache()` | Avoids re-aggregating if pipeline is extended to run both wave types in one session | Low |
-| Cluster deployment config | Separate cluster settings (master URL, storage connector) from pipeline logic | Medium |
-
----
-
 ## Dependencies
 
 | Package | Purpose |
@@ -365,32 +299,3 @@ python heatwave.py coldwave --start-year 2003 --end-year 2025
 | 2006-07 → 2006-08 | Jul 2006 heatwave (~36°C) |
 | 2010-01 → 2010-03 | Known cold period in the Netherlands |
 | 2012-02 → 2012-02 | Feb 2012 cold spell |
-
----
-
-## v2 Reference — `mapPartitions` experiment (`heatwave_v2.py`)
-
-An alternative approach that pushes parsing to Spark workers. Correct for production; fails in local mode.
-
-```
-[Azure Blob .tgz]
-       │
-       ▼
-[Driver: stream & collect raw content]    ← sequential (single .tgz constraint)
-       │  tarfile streaming
-       │  returns list of raw strings (one per month)
-       ▼
-[sc.parallelize(monthly_contents)]        ← distribute to workers
-       │  one partition per month
-       ▼
-[mapPartitions: parse_partition()]        ← parallel across workers
-       │  each worker detects column positions and parses its months
-       │  yields (DTG, LOCATION, TX_DRYB_10) tuples
-       ▼
-[spark.createDataFrame(rows_rdd, SCHEMA)] ← explicit schema, no inference
-       │
-       ▼ (same pipeline as v1 from here)
-[filter_station()]  →  [daily_aggregate()]  →  [detect_*waves()]  →  [format_output()]
-```
-
-**Why abandoned locally:** The Py4J bridge is not built for moving 167MB objects. In production, workers never receive large payloads from the driver — they fetch from shared storage directly. `mapPartitions` remains the right architecture for a deployed cluster.

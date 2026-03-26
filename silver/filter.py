@@ -1,5 +1,5 @@
 """
-Silver layer — station filtering and type casting.
+Station filtering and type casting.
 
 Takes the raw string DataFrame from the Bronze layer and produces a clean,
 typed DataFrame containing only the rows and columns needed downstream:

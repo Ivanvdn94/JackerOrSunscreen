@@ -1,13 +1,10 @@
 """
 Bronze layer — raw data ingestion.
 
-Streams the KNMI hourly observation archive (.tgz) from Azure Blob Storage and
+Streams the KNMI hourly observation archive (.tgz) from KNMI Blob Storage and
 extracts only the requested monthly files, converting each from the KNMI
 fixed-width format to CSV.
 
-Nothing in this module alters, filters, or interprets the data values — that is
-the responsibility of the Silver layer. The only transformation here is layout:
-fixed-width columns become comma-separated columns.
 """
 
 import csv
@@ -26,10 +23,6 @@ def fixed_width_to_csv(content: str, out_path: str):
     character position defined by the header line (prefixed with '# DTG').
     Column positions are detected dynamically from that header so the function
     handles format changes across archive years without hardcoding offsets.
-
-    Comment lines (starting with '#') are skipped. All other non-empty lines
-    are sliced at the detected offsets and written as CSV rows.
-
     Args:
         content:  Full text content of one KNMI fixed-width file.
         out_path: Destination file path for the output CSV.
@@ -72,12 +65,10 @@ def fixed_width_to_csv(content: str, out_path: str):
 
 def extract(extract_dir: str, target_months: set):
     """
-    Stream the KNMI archive from Azure Blob and write target months as CSVs.
+    Stream the KNMI archive from Blob and write target months as CSVs.
 
     The archive is a single .tgz containing one file per month going back to
-    the 1950s. It is streamed rather than downloaded in full because the
-    complete archive is large and only a small subset of months is typically
-    needed. tarfile's streaming mode ('r|gz') reads sequentially, so members
+    the 1950s. tarfile's streaming mode ('r|gz') reads sequentially, so members
     are processed as they arrive without buffering the entire archive in memory.
 
     Only files whose month code (e.g. '200307') appears in target_months are
@@ -100,5 +91,5 @@ def extract(extract_dir: str, target_months: set):
                     continue
                 content = tar.extractfile(member).read().decode("utf-8", errors="replace")
                 fixed_width_to_csv(content, os.path.join(extract_dir, f"kis_tot_{month}.csv"))
-                print(f"  ✓ {month}")
+                print(f"Adding {month}")
     print(f"Done. {len(os.listdir(extract_dir))} files extracted.")

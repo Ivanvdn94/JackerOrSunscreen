@@ -2,7 +2,7 @@
 KNMI Wave Detector — entry point and CLI.
 
 Orchestrates the full pipeline:
-  Bronze  — stream and extract raw KNMI data from Azure Blob Storage
+  Bronze  — stream and extract raw KNMI data from Blob Storage
   Silver  — load CSVs into Spark, filter to De Bilt, cast types
   Gold    — aggregate to daily, detect waves, format output
 

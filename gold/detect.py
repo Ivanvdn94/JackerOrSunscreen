@@ -1,21 +1,6 @@
 """
-Gold layer — heatwave and coldwave detection.
-
 Applies the official KNMI meteorological definitions using a gaps-and-islands
 algorithm implemented with Spark window functions.
-
-Gaps-and-islands technique
---------------------------
-For a sequence of qualifying days, assign each day a row number (rn) ordered
-by date. Then compute:
-
-    group_id = datediff(date, reference_date) - rn
-
-For truly consecutive days, datediff increases by 1 each day and rn increases
-by 1 each day, so group_id stays constant. Any gap in the qualifying days
-breaks the sequence: datediff jumps by more than 1 while rn only advances by 1,
-producing a different group_id. Grouping by group_id therefore isolates each
-consecutive run into its own island.
 
 KNMI definitions
 ----------------

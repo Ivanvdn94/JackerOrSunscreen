@@ -1,6 +1,4 @@
 """
-Gold layer — daily aggregation.
-
 The KNMI archive contains one observation record every 10 minutes (~144 rows
 per day per station). Before wave detection can be applied, all readings for
 the same calendar day must be collapsed to a single row containing the day's

@@ -1,6 +1,4 @@
 """
-Integration test — Silver → Gold pipeline.
-
 Feeds raw string rows (as they arrive from the Bronze CSV layer) through
 filter_station → daily_aggregate → detect_heatwaves and asserts the correct
 wave is found. No network, no files — everything runs in-memory.

@@ -1,9 +1,7 @@
 """
 Pipeline-wide constants.
 
-BLOB_URL  — SAS-signed URL to the KNMI hourly data archive on Azure Blob Storage.
-            The token is valid until 2026-12-31. To regenerate, create a new SAS token
-            in the Azure portal with read permission on the container.
+BLOB_URL  — KNMI hourly data archive on Blob Storage.
 DE_BILT   — Station identifier for De Bilt, the KNMI reference station (Netherlands).
             Used to filter all other stations out of the dataset.
 """

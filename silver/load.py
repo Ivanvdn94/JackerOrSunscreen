@@ -1,8 +1,6 @@
 """
-Silver layer — data loading.
-
 Reads the CSV files produced by the Bronze layer into a single Spark DataFrame.
-All values are loaded as strings (inferSchema=false) so that the Silver filter
+All values are loaded as strings (inferSchema=false) so that the filter
 step retains full control over type casting and null handling.
 """
 
